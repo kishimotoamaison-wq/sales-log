@@ -403,6 +403,65 @@
       padding: 6px 4px;
       align-self: flex-start;
     }
+
+    /* パスワード確認モーダル */
+    #passwordModal {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(0, 0, 0, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    #passwordModal.show {
+      display: flex;
+    }
+
+    .pw-input {
+      width: 100%;
+      padding: 14px;
+      border-radius: 12px;
+      margin: 14px 0 8px;
+      background: var(--bg);
+      border: 1px solid #2a3450;
+      color: var(--text);
+      font-size: 16px;
+      text-align: center;
+    }
+
+    .pw-error {
+      color: var(--danger);
+      font-size: 13px;
+      min-height: 16px;
+      margin-bottom: 10px;
+    }
+
+    .pw-btn-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .pw-btn-row button {
+      flex: 1;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .pw-cancel {
+      background: var(--card2);
+      color: var(--text);
+    }
+
+    .pw-confirm {
+      background: var(--accent);
+      color: #fff;
+    }
   </style>
 </head>
 
@@ -454,12 +513,25 @@
           <span class="value" id="settingsName">-</span>
         </div>
       </div>
-      <button class="danger-btn" id="resetNameBtn">担当者を再選択する</button>
+      <button class="danger-btn" id="resetNameBtn">担当者を再選択する（開発者用）</button>
     </section>
 
   </div>
 
   <div id="toast"></div>
+
+  <div id="passwordModal">
+    <div class="modal-box">
+      <div class="modal-title">開発者パスワード</div>
+      <div class="modal-sub">担当者の変更には開発者パスワードが必要です</div>
+      <input type="password" id="pwInput" class="pw-input" placeholder="パスワード" inputmode="text" autocomplete="off">
+      <div class="pw-error" id="pwError"></div>
+      <div class="pw-btn-row">
+        <button class="pw-cancel" id="pwCancelBtn">キャンセル</button>
+        <button class="pw-confirm" id="pwConfirmBtn">確認</button>
+      </div>
+    </div>
+  </div>
 
   <div id="successModal">
     <div class="modal-box">
@@ -479,7 +551,10 @@
       var STAFF_LIST = ["田中", "山田", "鈴木"];
 
       // ★★★ GASをデプロイして発行された「ウェブアプリURL」に書き換えてください ★★★
-      var GAS_URL = "https://script.google.com/macros/s/AKfycbwyl98ApTuStsO4xhAWfqXdayZhUW57V_PcgVJUF6Rf-bgblXFTrblyHf7lao6NbYsN/exec";
+      var GAS_URL = "https://script.google.com/macros/s/AKfycbybGEhR0_uRJ6_wrFo_AA-otCfj9jmQfIDy8uBWmNngqrAtgi7qxXJcjGIAu-5aVHD5/exec";
+
+      // ★★★ 開発者用パスワード（担当者の再選択に必要。必要に応じて変更してください） ★★★
+      var DEV_PASSWORD = "kaihatsu2026";
 
       var STORAGE_KEY = "salesRepName";
       /* ================================== */
@@ -533,8 +608,41 @@
         showScreen("main");
       });
       document.getElementById("resetNameBtn").addEventListener("click", function () {
-        localStorage.removeItem(STORAGE_KEY);
-        showScreen("select");
+        openPasswordModal();
+      });
+
+      /* ---------- 開発者パスワード確認モーダル ---------- */
+      var passwordModal = document.getElementById("passwordModal");
+      var pwInput = document.getElementById("pwInput");
+      var pwError = document.getElementById("pwError");
+
+      function openPasswordModal() {
+        pwInput.value = "";
+        pwError.textContent = "";
+        passwordModal.classList.add("show");
+        setTimeout(function () {pwInput.focus();}, 100);
+      }
+
+      function closePasswordModal() {
+        passwordModal.classList.remove("show");
+      }
+
+      document.getElementById("pwCancelBtn").addEventListener("click", closePasswordModal);
+
+      document.getElementById("pwConfirmBtn").addEventListener("click", function () {
+        if (pwInput.value === DEV_PASSWORD) {
+          closePasswordModal();
+          localStorage.removeItem(STORAGE_KEY);
+          showScreen("select");
+        } else {
+          pwError.textContent = "パスワードが違います";
+        }
+      });
+
+      pwInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          document.getElementById("pwConfirmBtn").click();
+        }
       });
 
       /* ---------- メイン入力画面：結果選択 ---------- */
