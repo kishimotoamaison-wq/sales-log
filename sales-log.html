@@ -284,6 +284,77 @@
       background: #7f1d1d;
     }
 
+    /* 送信完了モーダル */
+    #successModal {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(0, 0, 0, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    #successModal.show {
+      display: flex;
+    }
+
+    .modal-box {
+      background: var(--card);
+      border-radius: 22px;
+      padding: 32px 24px 24px;
+      max-width: 320px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+
+    .modal-check {
+      font-size: 44px;
+      margin-bottom: 10px;
+    }
+
+    .modal-title {
+      font-size: 19px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .modal-sub {
+      font-size: 13px;
+      color: var(--sub);
+      margin-bottom: 22px;
+    }
+
+    .modal-close-btn {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 14px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .modal-close-btn:active {
+      opacity: .8;
+    }
+
+    /* 本日の件数表示 */
+    .today-count {
+      text-align: center;
+      font-size: 13px;
+      color: var(--sub);
+      margin: -4px 0 12px;
+    }
+
+    .today-count b {
+      color: var(--text);
+      font-size: 15px;
+    }
+
     /* 設定画面 */
     .settings-block {
       background: var(--card);
@@ -355,6 +426,8 @@
         </div>
       </header>
 
+      <div class="today-count">本日の報告数：<b id="todayCount">0</b> 件</div>
+
       <div class="result-grid">
         <button class="result-btn" data-result="不在">不在</button>
         <button class="result-btn" data-result="応答">応答</button>
@@ -387,6 +460,15 @@
   </div>
 
   <div id="toast"></div>
+
+  <div id="successModal">
+    <div class="modal-box">
+      <div class="modal-check">✅</div>
+      <div class="modal-title">送信しました</div>
+      <div class="modal-sub">内容がスプレッドシートに記録されました</div>
+      <button class="modal-close-btn" id="modalCloseBtn">閉じる</button>
+    </div>
+  </div>
 
   <script>
     (function () {
@@ -439,6 +521,7 @@
       function enterMain(name) {
         document.getElementById("currentName").textContent = name;
         document.getElementById("settingsName").textContent = name;
+        loadTodayCount();
         showScreen("main");
       }
 
@@ -474,6 +557,41 @@
         submitBtn.disabled = true;
       }
 
+      /* ---------- 本日の報告件数 ---------- */
+      var COUNT_DATE_KEY = "salesLogCountDate";
+      var COUNT_VALUE_KEY = "salesLogCountValue";
+      var todayCountEl = document.getElementById("todayCount");
+
+      function todayStr() {
+        var d = new Date();
+        function pad(n) {return (n < 10 ? "0" : "") + n;}
+        return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+      }
+
+      function loadTodayCount() {
+        var savedDate = localStorage.getItem(COUNT_DATE_KEY);
+        var today = todayStr();
+        if (savedDate !== today) {
+          // 日付が変わっていたら0件にリセット
+          localStorage.setItem(COUNT_DATE_KEY, today);
+          localStorage.setItem(COUNT_VALUE_KEY, "0");
+        }
+        renderTodayCount();
+      }
+
+      function renderTodayCount() {
+        var count = parseInt(localStorage.getItem(COUNT_VALUE_KEY) || "0", 10);
+        todayCountEl.textContent = count;
+      }
+
+      function incrementTodayCount() {
+        loadTodayCount(); // 日付またぎのチェックを毎回行う
+        var count = parseInt(localStorage.getItem(COUNT_VALUE_KEY) || "0", 10);
+        count += 1;
+        localStorage.setItem(COUNT_VALUE_KEY, String(count));
+        renderTodayCount();
+      }
+
       /* ---------- 日時フォーマット ---------- */
       function formatDateTime(d) {
         function pad(n) {return (n < 10 ? "0" : "") + n;}
@@ -499,6 +617,13 @@
           );
         });
       }
+
+      /* ---------- 送信完了モーダル ---------- */
+      var successModal = document.getElementById("successModal");
+      document.getElementById("modalCloseBtn").addEventListener("click", function () {
+        successModal.classList.remove("show");
+        resetSelection();
+      });
 
       /* ---------- 送信 ---------- */
       submitBtn.addEventListener("click", function () {
@@ -531,8 +656,9 @@
             body: JSON.stringify(payload)
           });
         }).then(function () {
-          toast("送信しました");
-          resetSelection();
+          incrementTodayCount();
+          successModal.classList.add("show");
+          // 「閉じる」が押されるまでresetSelectionは呼ばない（誤って次の入力に入れないようにする）
         }).catch(function (err) {
           toast(err.message || "送信に失敗しました", true);
           submitBtn.disabled = false; // 再送信できるようにする
