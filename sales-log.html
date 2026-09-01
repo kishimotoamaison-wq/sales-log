@@ -355,6 +355,40 @@
       font-size: 15px;
     }
 
+    /* 新規/顧客 区分トグル */
+    .type-toggle-label {
+      font-size: 13px;
+      color: var(--sub);
+      margin-bottom: 6px;
+    }
+
+    .type-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .type-btn {
+      padding: 13px;
+      border-radius: 14px;
+      border: 2px solid #24304a;
+      background: var(--card);
+      color: var(--sub);
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .type-btn.selected {
+      border-color: var(--accent);
+      background: rgba(59, 130, 246, 0.15);
+      color: var(--text);
+    }
+
+    .type-btn:active {
+      transform: scale(0.97);
+    }
+
     /* 設定画面 */
     .settings-block {
       background: var(--card);
@@ -487,6 +521,12 @@
 
       <div class="today-count">本日の報告数：<b id="todayCount">0</b> 件</div>
 
+      <div class="type-toggle-label">区分</div>
+      <div class="type-toggle">
+        <button class="type-btn" data-type="新規">新規</button>
+        <button class="type-btn" data-type="顧客">顧客</button>
+      </div>
+
       <div class="result-grid">
         <button class="result-btn" data-result="不在">不在</button>
         <button class="result-btn" data-result="応答">応答</button>
@@ -548,10 +588,17 @@
 
       /* ============ 設定項目 ============ */
       // 営業担当者リスト（必要に応じて編集してください）
-      var STAFF_LIST = ["田中", "山田", "鈴木"];
+      // dept は "営業" または "HC"（ハウスクリーニング）を指定
+      var STAFF_LIST = [
+        {name: "山本 昭典", dept: "営業"},
+        {name: "豊豊田 直", dept: "営業"},
+        {name: "尾形 康輔", dept: "HC"},
+        {name: "小林 凌", dept: "HC"},
+        {name: "テスト太郎", dept: "営業"},
+      ];
 
       // ★★★ GASをデプロイして発行された「ウェブアプリURL」に書き換えてください ★★★
-      var GAS_URL = "https://script.google.com/macros/s/AKfycbybGEhR0_uRJ6_wrFo_AA-otCfj9jmQfIDy8uBWmNngqrAtgi7qxXJcjGIAu-5aVHD5/exec";
+      var GAS_URL = "https://script.google.com/macros/s/AKfycbxqNV99bICMW2KjM4QeZzq3wqozbhqUjKpawhSWjBfEFrfOtDnsuGCkOi7yt9pZLt5w/exec";
 
       // ★★★ 開発者用パスワード（担当者の再選択に必要。必要に応じて変更してください） ★★★
       var DEV_PASSWORD = "kaihatsu2026";
@@ -582,21 +629,27 @@
 
       /* ---------- 担当者選択画面 ---------- */
       var staffListEl = document.getElementById("staffList");
-      STAFF_LIST.forEach(function (name) {
+      STAFF_LIST.forEach(function (staff) {
         var btn = document.createElement("button");
         btn.className = "staff-btn";
-        btn.innerHTML = "<span>" + name + "</span><span class='arrow'>›</span>";
+        btn.innerHTML = "<span>" + staff.name + "</span><span class='arrow'>›</span>";
         btn.addEventListener("click", function () {
-          localStorage.setItem(STORAGE_KEY, name);
-          enterMain(name);
+          localStorage.setItem(STORAGE_KEY, staff.name);
+          enterMain(staff.name);
         });
         staffListEl.appendChild(btn);
       });
+
+      function getDeptByName(name) {
+        var found = STAFF_LIST.filter(function (s) {return s.name === name;})[0];
+        return found ? found.dept : "営業";
+      }
 
       function enterMain(name) {
         document.getElementById("currentName").textContent = name;
         document.getElementById("settingsName").textContent = name;
         loadTodayCount();
+        applyTypeDefault();
         showScreen("main");
       }
 
@@ -645,6 +698,35 @@
         }
       });
 
+      /* ---------- 区分（新規/顧客）トグル ---------- */
+      var selectedType = null;
+      var typeButtons = document.querySelectorAll(".type-btn");
+
+      typeButtons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          typeButtons.forEach(function (b) {b.classList.remove("selected");});
+          btn.classList.add("selected");
+          selectedType = btn.getAttribute("data-type");
+          updateSubmitState();
+        });
+      });
+
+      // 担当者の部署に応じて区分の初期状態を設定する
+      // HC部署：「顧客」を自動選択（送信後もここに自動で戻す）
+      // 営業部署：未選択のまま（毎回明示的に選んでもらう）
+      function applyTypeDefault() {
+        var dept = getDeptByName(getCurrentName());
+        typeButtons.forEach(function (b) {b.classList.remove("selected");});
+        if (dept === "HC") {
+          selectedType = "顧客";
+          var customerBtn = document.querySelector('.type-btn[data-type="顧客"]');
+          if (customerBtn) customerBtn.classList.add("selected");
+        } else {
+          selectedType = null;
+        }
+        updateSubmitState();
+      }
+
       /* ---------- メイン入力画面：結果選択 ---------- */
       var selectedResult = null;
       var resultButtons = document.querySelectorAll(".result-btn");
@@ -655,19 +737,24 @@
           resultButtons.forEach(function (b) {b.classList.remove("selected");});
           btn.classList.add("selected");
           selectedResult = btn.getAttribute("data-result");
-          submitBtn.disabled = false;
+          updateSubmitState();
         });
       });
+
+      // 区分・結果の両方が選ばれていれば送信可能にする
+      function updateSubmitState() {
+        submitBtn.disabled = !(selectedType && selectedResult);
+      }
 
       function resetSelection() {
         resultButtons.forEach(function (b) {b.classList.remove("selected");});
         selectedResult = null;
-        submitBtn.disabled = true;
+        applyTypeDefault(); // 区分は部署のデフォルトに自動で戻す
       }
 
-      /* ---------- 本日の報告件数 ---------- */
-      var COUNT_DATE_KEY = "salesLogCountDate";
-      var COUNT_VALUE_KEY = "salesLogCountValue";
+      /* ---------- 本日の報告件数（担当者ごと） ---------- */
+      var COUNT_DATE_KEY_PREFIX = "salesLogCountDate_";
+      var COUNT_VALUE_KEY_PREFIX = "salesLogCountValue_";
       var todayCountEl = document.getElementById("todayCount");
 
       function todayStr() {
@@ -676,27 +763,39 @@
         return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
       }
 
+      function getCurrentName() {
+        return localStorage.getItem(STORAGE_KEY) || "";
+      }
+
       function loadTodayCount() {
-        var savedDate = localStorage.getItem(COUNT_DATE_KEY);
+        var name = getCurrentName();
+        if (!name) return;
+        var dateKey = COUNT_DATE_KEY_PREFIX + name;
+        var valueKey = COUNT_VALUE_KEY_PREFIX + name;
+        var savedDate = localStorage.getItem(dateKey);
         var today = todayStr();
         if (savedDate !== today) {
-          // 日付が変わっていたら0件にリセット
-          localStorage.setItem(COUNT_DATE_KEY, today);
-          localStorage.setItem(COUNT_VALUE_KEY, "0");
+          // 日付が変わっていたら、その担当者の分だけ0件にリセット
+          localStorage.setItem(dateKey, today);
+          localStorage.setItem(valueKey, "0");
         }
         renderTodayCount();
       }
 
       function renderTodayCount() {
-        var count = parseInt(localStorage.getItem(COUNT_VALUE_KEY) || "0", 10);
+        var name = getCurrentName();
+        var valueKey = COUNT_VALUE_KEY_PREFIX + name;
+        var count = parseInt(localStorage.getItem(valueKey) || "0", 10);
         todayCountEl.textContent = count;
       }
 
       function incrementTodayCount() {
         loadTodayCount(); // 日付またぎのチェックを毎回行う
-        var count = parseInt(localStorage.getItem(COUNT_VALUE_KEY) || "0", 10);
+        var name = getCurrentName();
+        var valueKey = COUNT_VALUE_KEY_PREFIX + name;
+        var count = parseInt(localStorage.getItem(valueKey) || "0", 10);
         count += 1;
-        localStorage.setItem(COUNT_VALUE_KEY, String(count));
+        localStorage.setItem(valueKey, String(count));
         renderTodayCount();
       }
 
@@ -735,7 +834,7 @@
 
       /* ---------- 送信 ---------- */
       submitBtn.addEventListener("click", function () {
-        if (!selectedResult || submitBtn.disabled) return;
+        if (!selectedResult || !selectedType || submitBtn.disabled) return;
 
         var name = localStorage.getItem(STORAGE_KEY);
         if (!name) {
@@ -752,6 +851,7 @@
             datetime: formatDateTime(new Date()),
             lat: loc.lat,
             lng: loc.lng,
+            customerType: selectedType, // "新規" または "顧客"
             result: selectedResult
           };
 
@@ -769,7 +869,7 @@
           // 「閉じる」が押されるまでresetSelectionは呼ばない（誤って次の入力に入れないようにする）
         }).catch(function (err) {
           toast(err.message || "送信に失敗しました", true);
-          submitBtn.disabled = false; // 再送信できるようにする
+          updateSubmitState(); // 選択状態はそのままなので再送信できるようにする
         }).finally(function () {
           submitBtn.classList.remove("loading");
         });
